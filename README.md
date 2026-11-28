@@ -13,7 +13,7 @@ Early release, tested on Windows 11 x64 only.
 | Works | Not tested yet |
 |---|---|
 | Boot logos, title and menus | Sound and CD music (never listened to) |
-| Attract demo | Memory card saving |
+| Attract demo | Memory card saving (a save-name bug is fixed, see below; a full save and load has not been played through yet) |
 | A full player-controlled race (tried on Slickrock Gorge) | The other 19 tracks, season modes |
 | Keyboard input, cheats menu | Two-player, gamepads |
 
@@ -116,6 +116,13 @@ dotnet build JetMoto2Recomp.csproj -c Release -o build
   below 0, which cut holes into the left margin. That one test sits inside a very large function, so
   `config/fixups.json` edits it in the generated C# after recompiling (`tools/apply_fixups.py`; the
   launcher does the same) to read `Widescreen.CullLeft`, which is 0 unless widescreen is on.
+- **Memory card save names** (`patches/CardPatches.cs`): saves are named `BASCUS-94167 <2 letters><rand()>`,
+  usually the full 20 characters. The game checks that a save exists by listing the card with
+  `firstfile`/`nextfile` and comparing names with `strcmp`. RecompOne's BIOS writes a 20-character name with no
+  terminator and the attribute byte right after it, so the comparison never matched: saves were written but
+  Load Game could not find them, and the save screen showed their block as Empty while asking to overwrite
+  it. A post-hook on both calls terminates the name. Saves made before the fix were written correctly
+  and should show up again.
 - **libpad** replacements are disabled: the game uses `PadInit`/`PadRead`, so its own libpad runs against
   the emulated controller port.
 

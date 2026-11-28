@@ -46,5 +46,17 @@
     "function": "DrawSync",
     "target": "JetMoto2.FramePacing.BeforeDrawSync",
     "mode": "pre"
+  },
+  {
+    "overlay": "main",
+    "address": "80118BDC",
+    "target": "JetMoto2.CardPatches.AfterDirEntry",
+    "mode": "post"
+  },
+  {
+    "overlay": "main",
+    "address": "80118BEC",
+    "target": "JetMoto2.CardPatches.AfterDirEntry",
+    "mode": "post"
   }
 ]
