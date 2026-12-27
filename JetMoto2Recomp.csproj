@@ -14,6 +14,7 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <NoWarn>$(NoWarn);CS0164;CS0162;CS0168;CS0219;CS8981</NoWarn>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <DefaultItemExcludes>$(DefaultItemExcludes);dotnet-sdk*\**</DefaultItemExcludes>
     </PropertyGroup>
 
     <ItemGroup>
