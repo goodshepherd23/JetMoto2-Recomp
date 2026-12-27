@@ -2,6 +2,8 @@
 disc/*
 !disc/PUT-YOUR-DISC-HERE.txt
 generated/
+dotnet-sdk*/
+dotnet-sdk.zip
 build/
 bin/
 obj/

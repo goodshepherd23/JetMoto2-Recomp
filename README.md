@@ -22,13 +22,19 @@ against real hardware.
 
 ## Install
 
-You need Windows x64, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-(`winget install Microsoft.DotNet.SDK.10`) and your own dump of the USA Championship Edition disc.
+You need Windows x64, an internet connection for the first run, about 2 GB of free space (plus your disc)
+and your own dump of the USA Championship Edition disc.
 
 1. Download the release zip and extract it.
 2. Copy your disc image (`.cue` + 17 `.bin` tracks, Redump names) into `disc\`.
 3. Run `JetMoto2.exe`. The first run recompiles the game from your disc and builds it, which takes a few
    minutes; after that the same exe just starts the game. `JetMoto2.exe --rebuild` forces a rebuild.
+
+Building needs Microsoft's .NET 10 SDK. If your PC doesn't have it, setup downloads it (about 300 MB) from
+Microsoft into `dotnet-sdk\` in the game's folder and checks it against a fixed checksum. Nothing is installed
+on the PC. Keep that folder: the game runs on it too, and updates need it to rebuild.
+
+If setup stops, its window says why, and `setup.log` next to `JetMoto2.exe` has the details.
 
 After an update the launcher notices the new version and rebuilds once on its own, keeping your
 settings, cheats and memory cards.
@@ -88,6 +94,8 @@ RecompOne/RecompOne.Recompiler/bin/Release/net10.0/recompone.exe config/JetMoto2
 python tools/apply_fixups.py .
 dotnet build JetMoto2Recomp.csproj -c Release -o build
 ```
+
+These need the .NET 10 SDK installed (`winget install Microsoft.DotNet.SDK.10`).
 
 `.vscode/` has matching tasks and an F5 debug config for VS Code.
 
