@@ -5,8 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>JetMoto2</AssemblyName>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <!-- carries its own trimmed .NET, so it can start (and fetch the SDK) on a PC without any -->
+    <!-- host OS/architecture by default (dotnet run just works); publish -r <rid> overrides it for kits -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <!-- carries its own trimmed .NET, so it can start (and fetch the SDK) on a machine without any -->
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <PublishTrimmed>true</PublishTrimmed>

@@ -1,0 +1,76 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Everything the kit contains, compiled on Linux. The recompiler brings the
+  # RecompOne.Runtime with it, which restores every native package. All other
+  # targets are cross-built from Linux in the kits job below: the launcher,
+  # recompiler and runtime are managed code, so no Windows or macOS runner is
+  # needed anywhere.
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build recompiler, runtime and FuncMapGen
+        run: |
+          dotnet build RecompOne/RecompOne.Recompiler -c Release --nologo
+          dotnet build tools/FuncMapGen -c Release --nologo
+      - name: Check Python tools
+        run: python3 -m py_compile tools/apply_fixups.py tools/fix_funcmaps.py tools/merge_config.py
+
+  kits:
+    name: kit ${{ matrix.rid }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-x64, osx-universal]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install macOS cross-build tools (llvm-lipo, rcodesign, mkdmg)
+        if: matrix.rid == 'osx-universal'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-18
+          mkdir -p /tmp/bin
+          GOBIN=/tmp/bin go install github.com/leaanthony/dmg/cmd/mkdmg@3d3581c3dfa304a59b0a91915229285805b43ff6
+          curl -fsSL --retry 3 -o /tmp/rcodesign.tar.gz \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  /tmp/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/rcodesign.tar.gz -C /tmp --strip-components=1 \
+            "apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign"
+          install -m 755 /tmp/rcodesign /tmp/bin/rcodesign
+          echo /tmp/bin >> "$GITHUB_PATH"
+      - name: Package kit (cross-builds the launcher for the rid)
+        run: sh tools/package.sh 0.0.0-ci ${{ matrix.rid }}
+      - name: Smoke-test the launcher
+        if: matrix.rid == 'linux-x64'
+        run: dist-launcher/JetMoto2 --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-kit-${{ matrix.rid }}
+          path: |
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7

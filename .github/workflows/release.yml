@@ -1,0 +1,116 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Semver bump for the next draft (only used when a new draft is created; an existing draft keeps its tag)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+# Serialize runs: two concurrent runs could both see no draft and each create
+# one, breaking the single-draft assumption of release-draft.
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  # crs-k/release-draft computes the next version itself (previous release
+  # tag + bump, or the existing draft's tag) and generates the notes with
+  # GitHub's auto-generate. It does not expose the tag as an output, so it is
+  # resolved from the release ID: the kit names, version.txt and the app
+  # bundle Info.plist all carry it. The draft is published by hand in the
+  # GitHub release UI.
+  draft:
+    name: release draft
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Create or update the release draft
+        id: draft
+        uses: crs-k/release-draft@v0.7.2
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          bump: ${{ inputs.bump }}
+          publish-strategy: manual
+      - name: Resolve the draft tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "tag=$(gh api "repos/${{ github.repository }}/releases/${{ steps.draft.outputs.id }}" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+
+  # All kits are built on Linux; the Windows launcher and the universal macOS
+  # launcher (arm64 + x64 slices, ad-hoc signed, merged with llvm-lipo, packed
+  # into a DMG with mkdmg) are cross-built from there. Only the linux-x64
+  # launcher is executed, as a smoke test; no Windows or macOS runner is used
+  # anywhere.
+  kits:
+    name: kit ${{ matrix.platform }}
+    needs: draft
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64,       platform: windows-x64 }
+          - { rid: linux-x64,     platform: linux-x64 }
+          - { rid: osx-universal, platform: macos-universal }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install macOS cross-build tools (llvm-lipo, rcodesign, mkdmg)
+        if: matrix.rid == 'osx-universal'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-18
+          mkdir -p /tmp/bin
+          GOBIN=/tmp/bin go install github.com/leaanthony/dmg/cmd/mkdmg@3d3581c3dfa304a59b0a91915229285805b43ff6
+          curl -fsSL --retry 3 -o /tmp/rcodesign.tar.gz \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  /tmp/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/rcodesign.tar.gz -C /tmp --strip-components=1 \
+            "apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign"
+          install -m 755 /tmp/rcodesign /tmp/bin/rcodesign
+          echo /tmp/bin >> "$GITHUB_PATH"
+      - name: Package
+        run: sh tools/package.sh "${{ needs.draft.outputs.tag }}" ${{ matrix.rid }}
+      - name: Smoke-test the launcher
+        if: matrix.rid == 'linux-x64'
+        run: dist-launcher/JetMoto2 --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kit-${{ matrix.platform }}
+          path: |
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: attach kit assets
+    needs: [draft, kits]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum *.zip *.dmg > SHA256SUMS
+      - name: Upload assets to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # --clobber: re-running the workflow replaces the draft's assets
+          gh release upload "${{ needs.draft.outputs.tag }}" dist/*.zip dist/*.dmg dist/SHA256SUMS \
+            --clobber
