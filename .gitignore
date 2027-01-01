@@ -8,5 +8,5 @@ build/
 bin/
 obj/
 dist/
-dist-launcher/
+dist-launcher*/
 *.log
